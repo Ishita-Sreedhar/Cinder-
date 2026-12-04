@@ -1,0 +1,47 @@
+name: Build macOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the zip to"
+        default: "v1.0.0"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-14   # Apple Silicon (M1 and newer)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install PyQt6 pynput pyinstaller
+
+      - name: Build Cinder.app
+        run: |
+          pyinstaller --noconfirm --windowed --name Cinder \
+            --add-data "cind.jpg:." \
+            widget.py
+
+      - name: Ad-hoc sign (lets right-click > Open work)
+        run: codesign --force --deep --sign - dist/Cinder.app
+
+      - name: Zip the app
+        run: ditto -c -k --keepParent dist/Cinder.app Cinder-macOS.zip
+
+      - name: Attach zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.event.release.tag_name }}"
+          gh release upload "$TAG" Cinder-macOS.zip --clobber
