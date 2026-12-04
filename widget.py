@@ -354,6 +354,13 @@ def center_x(item, width=350):
     return (width - item.boundingRect().width()) / 2
 
 
+def place_below(item, anchor, gap=0):
+    """Centres `item` horizontally under `anchor` (e.g. the play/pause button).
+    The -2 cancels the text item's built-in top padding, so the gap looks tight."""
+    r = anchor.sceneBoundingRect()
+    item.setPos(r.center().x() - item.boundingRect().width() / 2, r.bottom() - 2 + gap)
+
+
 _sizes = None
 
 
@@ -1157,8 +1164,17 @@ class TimerWidget(QObject):
         self.initial.setPos(170, 75 + CLOCK_Y_OFFSET)
         self.graphic.addItem(self.initial)
 
+        # restart button, right below the play/pause button
+        self.restart_button = ActionText("Restart", self.restart)
+        self.restart_button.setFont(make_font(["Lucida Fax", "Georgia", "serif"], 9))
+        self.graphic.addItem(self.restart_button)
+        place_below(self.restart_button, self.initial)
+
         # what the minimized pill shows (also keeps this object alive while minimized)
         self.view.mini_text = self.mini_label
+        # play/pause button on the pill (hidden once the "Time's up!" screen is showing)
+        self.view.mini_state = lambda: None if self.phase == "" else self.initial.running
+        self.view.mini_toggle = lambda: self.initial.mousePressEvent(None)
 
     # plays the sound; a minimized window pops back up so you actually notice
     def notify(self, kind):
@@ -1221,6 +1237,7 @@ class TimerWidget(QObject):
         self.timer.stop()
         self.phase = ""
         self.initial.setVisible(False)
+        self.restart_button.setVisible(False)
         self.phase_text.setVisible(False)
         self.time_text.setVisible(False)
         self.show_finished()
@@ -1277,6 +1294,17 @@ class TimerWidget(QObject):
         self.timer.stop()
         self.update_display()
 
+    # back to the very start (Pomodoro: round 1 work phase) and running again
+    def restart(self):
+        self.timer.stop()
+        self.phase = "Work"
+        self.count = 0
+        self.phase_text.setPlainText("Work Time!")
+        self.seconds_left = self.session_seconds
+        self.update_display()
+        self.initial.reset_visual()
+        self.initial.set_running()
+
 
 # this entire class helps us to select, move and resize the widget
 class DraggableView(QGraphicsView):
@@ -1295,6 +1323,8 @@ class DraggableView(QGraphicsView):
         self.minimized = False          # collapsed into a small pill
         self.pill = None
         self.mini_text = None           # each tool sets this: returns the pill's label
+        self.mini_state = None          # optional: returns None (no button), True (running), False (paused)
+        self.mini_toggle = None         # optional: starts / pauses the tool from the pill
         self.set_scale(get_saved_scale(size_key) if size_key else 1.0, save=False)
 
     # resizes the window and everything in it (the aspect ratio stays the same)
@@ -1498,8 +1528,10 @@ def add_close_button(scene, view, width=350):
 
 # what a minimized tool turns into: click to restore, drag to move, x to close
 class MinimizedPill(QWidget):
-    W = 180
+    W = 200
     H = 30
+    CLOSE_X = 30        # the x sits in the last 30px
+    PLAY_X = 56         # the play/pause button sits in the 26px before it
 
     def __init__(self, view):
         super().__init__()
@@ -1510,6 +1542,7 @@ class MinimizedPill(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click to restore")
         self.label = ""
+        self.state = None               # None = no play/pause button, True = running, False = paused
         self.press_global = None
         self.offset = QPoint()
         self.moved = False
@@ -1520,8 +1553,10 @@ class MinimizedPill(QWidget):
 
     def refresh(self):
         text = self.view.mini_text() if self.view.mini_text else "Cinder"
-        if text != self.label:
+        state = self.view.mini_state() if self.view.mini_state else None
+        if text != self.label or state != self.state:
             self.label = text
+            self.state = state
             self.update()
 
     def paintEvent(self, event):
@@ -1533,13 +1568,26 @@ class MinimizedPill(QWidget):
         p.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
         p.setFont(make_font(["Lucida Fax", "Georgia", "serif"], 10))
         p.setPen(TODO_TEXT_COLOR)
-        text_rect = QRectF(14, 0, self.W - 14 - 32, self.H)
+        right_pad = self.PLAY_X + 4 if self.state is not None else self.CLOSE_X + 2
+        text_rect = QRectF(14, 0, self.W - 14 - right_pad, self.H)
         elided = p.fontMetrics().elidedText(self.label, Qt.TextElideMode.ElideRight,
                                             int(text_rect.width()))
         p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
+        # play / pause icon (same look as the big button)
+        if self.state is not None:
+            cx = self.W - self.PLAY_X + 13
+            cy = self.H / 2
+            p.setPen(QPen(TEXT_COLOR))
+            p.setBrush(QBrush(TEXT_COLOR))
+            if self.state:      # running -> show pause bars
+                p.drawRect(QRectF(cx - 4, cy - 4, 2.5, 8))
+                p.drawRect(QRectF(cx + 1.5, cy - 4, 2.5, 8))
+            else:               # paused -> show play triangle
+                p.drawPolygon(QPolygonF([QPointF(cx - 3, cy - 5), QPointF(cx - 3, cy + 5),
+                                         QPointF(cx + 5, cy)]))
         p.setPen(TEXT_COLOR)
         p.setFont(make_font(["Segoe UI Symbol", "DejaVu Sans", "sans-serif"], 10))
-        p.drawText(QRectF(self.W - 30, 0, 22, self.H), Qt.AlignmentFlag.AlignCenter, "✕")
+        p.drawText(QRectF(self.W - self.CLOSE_X, 0, 22, self.H), Qt.AlignmentFlag.AlignCenter, "✕")
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
@@ -1563,8 +1611,12 @@ class MinimizedPill(QWidget):
         self.press_global = None
         if self.moved:
             return
-        if event.position().x() >= self.W - 30:
+        x = event.position().x()
+        if x >= self.W - self.CLOSE_X:
             self.view.close_from_pill()
+        elif self.state is not None and x >= self.W - self.PLAY_X:
+            self.view.mini_toggle()      # start / pause without restoring the window
+            self.refresh()
         else:
             self.view.restore()
 
@@ -1792,6 +1844,11 @@ class StartButton(QGraphicsItemGroup):
         self.pause_bar_2.setVisible(False)
         self.start.setVisible(True)
 
+    # flips to the "running" look and starts the timer, if it isn't already running
+    def set_running(self):
+        if not self.running:
+            self.mousePressEvent(None)
+
     def mousePressEvent(self, event):
         if not self.running:
             self.timer_widget.start_timer()
@@ -1866,10 +1923,20 @@ class StopwatchWidget(QObject):
         self.graphic.addItem(self.reset_button)
 
         self.align_buttons()
+
+        # restart button, right below the play/pause button
+        self.restart_button = ActionText("Restart", self.restart)
+        self.restart_button.setFont(make_font(["Lucida Fax", "Georgia", "serif"], 9))
+        self.graphic.addItem(self.restart_button)
+        place_below(self.restart_button, self.initial)
+
         self.update_display()
 
         # what the minimized pill shows (also keeps this object alive while minimized)
         self.view.mini_text = self.mini_label
+        # play/pause button on the pill
+        self.view.mini_state = lambda: self.initial.running
+        self.view.mini_toggle = lambda: self.initial.mousePressEvent(None)
 
     def mini_label(self):
         total = int(self.current_elapsed())
@@ -1917,6 +1984,11 @@ class StopwatchWidget(QObject):
         self.elapsed = 0.0
         self.initial.reset_visual()
         self.update_display()
+
+    # reset to zero and start running again straight away
+    def restart(self):
+        self.reset()                  # stop, zero, play icon
+        self.initial.set_running()    # and go again
 
 
 # ------------------------------------------------------------------- to-do --
