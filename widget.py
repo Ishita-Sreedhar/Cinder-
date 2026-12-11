@@ -12,7 +12,7 @@ from datetime import datetime
 from math import sin, cos, sqrt, ceil, atan2, hypot, exp, pi
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QObject, QEvent
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QObject
 from PyQt6.QtWidgets import (
     QApplication, QGraphicsView, QWidget, QMenu, QGraphicsScene, QVBoxLayout,
     QLabel, QGraphicsTextItem, QGraphicsItemGroup, QGraphicsPolygonItem,
@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import (
     QMouseEvent, QContextMenuEvent, QPainterPath, QBrush, QPen, QPolygonF,
-    QColor, QCursor, QPainter, QPixmap, QFont, QTransform,
+    QColor, QCursor, QPainter, QPixmap, QFont, QFontMetricsF, QTransform,
 )
 from pynput import keyboard, mouse
 
@@ -199,75 +199,21 @@ def make_menu():
 
 # ----------------------------------------------------------------- helpers --
 def make_font(families, size):
-    """Font with fallbacks, so a missing font doesn't give a random substitute."""
+    """Font with fallbacks, so a missing font doesn't give a random substitute.
+
+    `size` is still written in the familiar Windows "point" sizes, but it is turned
+    into PIXELS here. A point is a different number of pixels on each OS (Windows
+    draws 1pt as 1.33px, macOS as 1px), which made every text 25% smaller on Mac
+    and threw off the layout. Pixel sizes look the same everywhere."""
     font = QFont()
     font.setFamilies(families)
-    # macOS treats 1pt as 1px (72 dpi) while Windows uses 96 dpi, so the same point
-    # size renders ~25% smaller on a Mac. Scale it up so the layout matches Windows.
-    font.setPointSizeF(size * 96 / 72 if sys.platform == "darwin" else size)
+    font.setPixelSize(max(1, round(size * 96 / 72)))
     return font
 
 
-# ------------------------------------------------- macOS full-screen overlay --
-# Set to False if the cat ever misbehaves on a Mac; everything else keeps working.
-MAC_FULLSCREEN_OVERLAY = True
-_mac_policy_set = False
-
-
-def make_mac_overlay(widget):
-    """On macOS a plain always-on-top window is hidden behind full-screen apps, and
-    opening a new window while one is full screen can bounce you to another Space.
-    This marks the window as able to appear on every Space (including full-screen
-    ones) at a high window level. Does nothing on Windows / Linux."""
-    global _mac_policy_set
-    if sys.platform != "darwin" or not MAC_FULLSCREEN_OVERLAY:
-        return
-    try:
-        import ctypes
-        import ctypes.util
-        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
-        objc.objc_getClass.restype = ctypes.c_void_p
-        objc.objc_getClass.argtypes = [ctypes.c_char_p]
-        objc.sel_registerName.restype = ctypes.c_void_p
-        objc.sel_registerName.argtypes = [ctypes.c_char_p]
-
-        def send(obj, name, *args, argtypes=(), restype=ctypes.c_void_p):
-            fn = ctypes.cast(objc.objc_msgSend, ctypes.CFUNCTYPE(
-                restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes))
-            return fn(obj, objc.sel_registerName(name), *args)
-
-        # keep the app out of the Dock / app switcher so it never steals the Space
-        if not _mac_policy_set:
-            ns_app = send(objc.objc_getClass(b"NSApplication"), b"sharedApplication")
-            send(ns_app, b"setActivationPolicy:", 1, argtypes=(ctypes.c_long,),
-                 restype=ctypes.c_bool)
-            _mac_policy_set = True
-
-        ns_view = ctypes.c_void_p(int(widget.winId()))
-        ns_window = send(ns_view, b"window")
-        if not ns_window:
-            return
-        CAN_JOIN_ALL_SPACES = 1 << 0
-        FULL_SCREEN_AUXILIARY = 1 << 8
-        send(ns_window, b"setCollectionBehavior:",
-             CAN_JOIN_ALL_SPACES | FULL_SCREEN_AUXILIARY,
-             argtypes=(ctypes.c_ulong,), restype=None)
-        send(ns_window, b"setLevel:", 25, argtypes=(ctypes.c_long,), restype=None)  # status level
-        send(ns_window, b"setHidesOnDeactivate:", False,
-             argtypes=(ctypes.c_bool,), restype=None)
-    except Exception as err:
-        print(f"[Cinder] Couldn't set up the full-screen overlay: {err}")
-
-
-class MacOverlayFilter(QObject):
-    """Applies make_mac_overlay to every always-on-top window each time it is shown
-    (Qt rebuilds the native window whenever the window flags change)."""
-    def eventFilter(self, obj, event):
-        if (event.type() == QEvent.Type.Show and isinstance(obj, QWidget)
-                and obj.isWindow()
-                and obj.windowFlags() & Qt.WindowType.WindowStaysOnTopHint):
-            make_mac_overlay(obj)
-        return False
+# fonts that exist on Windows, with fallbacks that exist on macOS / Linux
+CLOCK_FONTS = ["Cooper Black", "Georgia", "serif"]
+SYMBOL_FONTS = ["Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", "sans-serif"]
 
 
 # ------------------------------------------------------------------ sounds --
@@ -423,6 +369,67 @@ def place_below(item, anchor, gap=0):
     The -2 cancels the text item's built-in top padding, so the gap looks tight."""
     r = anchor.sceneBoundingRect()
     item.setPos(r.center().x() - item.boundingRect().width() / 2, r.bottom() - 2 + gap)
+
+
+class ClockText(QGraphicsItem):
+    """The big HH : MM : SS digits.
+
+    Two things a normal text item can't do:
+      * it is centred across the whole window by itself, whatever font Qt ended up
+        using (Cooper Black only exists on Windows, so a Mac uses a different font
+        with different widths), and
+      * every digit gets the same width, so the numbers stay put instead of
+        wobbling left and right each second (digits like 1 and 0 differ in width
+        in most fonts).
+    It has the same setPlainText / toPlainText as QGraphicsTextItem, so the
+    timer and stopwatch use it the same way."""
+
+    def __init__(self, font, color, width=350):
+        super().__init__()
+        self.width = width
+        self.color = color
+        self.text = ""
+        # a fallback font can be wider than Cooper Black: shrink the digits until
+        # "00 : 00 : 00" fits inside the window with a little room on each side
+        font = QFont(font)
+        for _ in range(3):
+            metrics = QFontMetricsF(font)
+            cell = max(metrics.horizontalAdvance(d) for d in "0123456789")
+            needed = 6 * cell + 2 * metrics.horizontalAdvance(" : ")
+            room = width - 40
+            if needed <= room:
+                break
+            font.setPixelSize(max(8, int(font.pixelSize() * room / needed)))
+        self.clock_font = font
+        metrics = QFontMetricsF(font)
+        self.ascent = metrics.ascent()          # distance from the top to the digits' baseline
+        self.line_height = metrics.height()
+        self.cell = max(metrics.horizontalAdvance(d) for d in "0123456789")
+
+    def boundingRect(self):
+        return QRectF(0, 0, self.width, self.line_height)
+
+    def setPlainText(self, text):
+        if text != self.text:
+            self.text = text
+            self.update()
+
+    def toPlainText(self):
+        return self.text
+
+    def paint(self, painter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        painter.setFont(self.clock_font)
+        painter.setPen(self.color)
+        metrics = QFontMetricsF(self.clock_font)
+        advances = [self.cell if ch.isdigit() else metrics.horizontalAdvance(ch)
+                    for ch in self.text]
+        x = (self.width - sum(advances)) / 2
+        for ch, advance in zip(self.text, advances):
+            if ch != " ":
+                glyph = metrics.horizontalAdvance(ch)
+                painter.drawText(QPointF(x + (advance - glyph) / 2, self.ascent), ch)
+            x += advance
 
 
 _sizes = None
@@ -1207,25 +1214,28 @@ class TimerWidget(QObject):
         self.phase = "Work"
         self.count = 0
 
-        self.time_text = QGraphicsTextItem()
-        self.time_text.setPos(20, CLOCK_Y_OFFSET - 1)
-        self.time_text.setFont(make_font(["Cooper Black", "Georgia", "serif"], 45))
-        self.time_text.setDefaultTextColor(TEXT_COLOR)
+        # everything below is placed from the clock's real font size and centred on the
+        # window, so it lines up no matter which font / OS it runs on
+        self.time_text = ClockText(make_font(CLOCK_FONTS, 45), TEXT_COLOR)
+        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET)
         self.graphic.addItem(self.time_text)
         self.update_display()
 
         self.phase_text = QGraphicsTextItem("Work Time!")
-        self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
         self.phase_text.setFont(make_font(["Pluma", "Georgia", "serif"], 10))
         self.phase_text.setDefaultTextColor(TEXT_COLOR)
         self.graphic.addItem(self.phase_text)
+        self.label_y = self.time_text.y() + self.time_text.ascent - 1    # just under the digits
+        self.set_phase_text("Work Time!")
 
         self.timer = QTimer()
         self.timer.timeout.connect(self.tick)
 
         # timer start button
         self.initial = StartButton(self)
-        self.initial.setPos(170, 75 + CLOCK_Y_OFFSET)
+        self.initial.setPos(
+            350 / 2 - StartButton.CENTER[0],
+            self.label_y + self.phase_text.boundingRect().height() - StartButton.CENTER[1])
         self.graphic.addItem(self.initial)
 
         # restart button, right below the play/pause button
@@ -1255,6 +1265,11 @@ class TimerWidget(QObject):
         t = f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
         return f"⏰ {t}" if self.mode == "Custom" else f"⏰ {self.phase} {t}"
 
+    # changes the "Work Time!" / "Break Time!" label and keeps it centred
+    def set_phase_text(self, text):
+        self.phase_text.setPlainText(text)
+        self.phase_text.setPos(center_x(self.phase_text), self.label_y)
+
     # shows seconds_left as HH : MM : SS
     def update_display(self):
         total = max(0, self.seconds_left)
@@ -1262,7 +1277,6 @@ class TimerWidget(QObject):
         minutes = (total % 3600) // 60
         seconds = total % 60
         self.time_text.setPlainText(f"{hours:02d} : {minutes:02d} : {seconds:02d}")
-        self.time_text.setPos(center_x(self.time_text), CLOCK_Y_OFFSET - 1)
 
     # begins a new countdown phase
     def begin_phase(self, duration):
@@ -1285,8 +1299,7 @@ class TimerWidget(QObject):
 
         if self.phase == "Work":
             self.phase = "Break"
-            self.phase_text.setPlainText("Break Time!")
-            self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
+            self.set_phase_text("Break Time!")
             self.begin_phase(BREAK_SECONDS)
             self.notify("switch")
         else:  # Break just ended
@@ -1295,8 +1308,7 @@ class TimerWidget(QObject):
                 self.finish()
             else:
                 self.phase = "Work"
-                self.phase_text.setPlainText("Work Time!")
-                self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
+                self.set_phase_text("Work Time!")
                 self.begin_phase(WORK_SECONDS)
                 self.notify("switch")
 
@@ -1366,8 +1378,7 @@ class TimerWidget(QObject):
         self.timer.stop()
         self.phase = "Work"
         self.count = 0
-        self.phase_text.setPlainText("Work Time!")
-        self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
+        self.set_phase_text("Work Time!")
         self.seconds_left = self.session_seconds
         self.update_display()
         self.initial.reset_visual()
@@ -1559,7 +1570,7 @@ class CloseButton(HoverText):
     def __init__(self, view):
         super().__init__("✕")
         self.target_view = view
-        self.setFont(make_font(["Segoe UI Symbol", "DejaVu Sans", "sans-serif"], 10))
+        self.setFont(make_font(SYMBOL_FONTS, 10))
         self.setDefaultTextColor(TEXT_COLOR)
         self.setToolTip("Close")
 
@@ -1574,7 +1585,7 @@ class MinimizeButton(HoverText):
     def __init__(self, view):
         super().__init__("–")
         self.target_view = view
-        self.setFont(make_font(["Segoe UI Symbol", "DejaVu Sans", "sans-serif"], 10))
+        self.setFont(make_font(SYMBOL_FONTS, 10))
         self.setDefaultTextColor(TEXT_COLOR)
         self.setToolTip("Minimize")
 
@@ -1654,7 +1665,7 @@ class MinimizedPill(QWidget):
                 p.drawPolygon(QPolygonF([QPointF(cx - 3, cy - 5), QPointF(cx - 3, cy + 5),
                                          QPointF(cx + 5, cy)]))
         p.setPen(TEXT_COLOR)
-        p.setFont(make_font(["Segoe UI Symbol", "DejaVu Sans", "sans-serif"], 10))
+        p.setFont(make_font(SYMBOL_FONTS, 10))
         p.drawText(QRectF(self.W - self.CLOSE_X, 0, 22, self.H), Qt.AlignmentFlag.AlignCenter, "✕")
 
     def mousePressEvent(self, event):
@@ -1881,6 +1892,8 @@ class CustomChoice(HoverText):
 
 # start and pause timer
 class StartButton(QGraphicsItemGroup):
+    CENTER = (6, 9)     # middle of the play / pause icon, inside this item
+
     def __init__(self, timer_widget):
         super().__init__()
         self.running = False
@@ -1969,16 +1982,16 @@ class StopwatchWidget(QObject):
         self.elapsed = 0.0
         self.start_time = None
 
-        self.time_text = QGraphicsTextItem()
-        self.time_text.setPos(20, 1 + CLOCK_Y_OFFSET)
-        self.time_text.setFont(make_font(["Cooper Black", "Georgia", "serif"], 45))
-        self.time_text.setDefaultTextColor(TEXT_COLOR)
+        # centred, fixed-width digits; the label and buttons are placed from the clock's size
+        self.time_text = ClockText(make_font(CLOCK_FONTS, 45), TEXT_COLOR)
+        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET)
         self.graphic.addItem(self.time_text)
 
         self.label = QGraphicsTextItem("Stopwatch")
         self.label.setFont(make_font(["Pluma", "Georgia", "serif"], 10))
         self.label.setDefaultTextColor(TEXT_COLOR)
-        self.label.setPos(center_x(self.label), 60 + CLOCK_Y_OFFSET)
+        self.label_y = self.time_text.y() + self.time_text.ascent - 1    # just under the digits
+        self.label.setPos(center_x(self.label), self.label_y)
         self.graphic.addItem(self.label)
 
         self.timer = QTimer()
@@ -2005,7 +2018,9 @@ class StopwatchWidget(QObject):
         return f"⏱ {total // 3600:02d}:{(total % 3600) // 60:02d}:{total % 60:02d}"
 
     # puts the play button and "Reset" side by side, centred in the window and on one line
-    def align_buttons(self, center_y=112 + CLOCK_Y_OFFSET, gap=16):
+    def align_buttons(self, center_y=None, gap=16):
+        if center_y is None:
+            center_y = self.label_y + 52        # same spacing as before, but follows the clock
         start_rect = self.initial.boundingRect()
         reset_rect = self.reset_button.boundingRect()
         total = start_rect.width() + gap + reset_rect.width()
@@ -2028,7 +2043,6 @@ class StopwatchWidget(QObject):
         text = f"{hours:02d} : {minutes:02d} : {seconds:02d}"
         if self.time_text.toPlainText() != text:
             self.time_text.setPlainText(text)
-        self.time_text.setPos(center_x(self.time_text), 1 + CLOCK_Y_OFFSET)
 
     # the StartButton calls these two
     def start_timer(self):
@@ -2829,9 +2843,6 @@ class WaterSettingsWidget(QObject):
 # creating a window for the widget
 def main():
     app = QApplication(sys.argv)
-    if sys.platform == "darwin":
-        app.overlay_filter = MacOverlayFilter(app)   # keep a reference alive
-        app.installEventFilter(app.overlay_filter)
     window = DesktopBuddy()
     app.aboutToQuit.connect(window.cat.stop_listeners)
     sys.exit(app.exec())
