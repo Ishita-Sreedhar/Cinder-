@@ -12,7 +12,7 @@ from datetime import datetime
 from math import sin, cos, sqrt, ceil, atan2, hypot, exp, pi
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QObject
+from PyQt6.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QObject, QEvent
 from PyQt6.QtWidgets import (
     QApplication, QGraphicsView, QWidget, QMenu, QGraphicsScene, QVBoxLayout,
     QLabel, QGraphicsTextItem, QGraphicsItemGroup, QGraphicsPolygonItem,
@@ -202,8 +202,72 @@ def make_font(families, size):
     """Font with fallbacks, so a missing font doesn't give a random substitute."""
     font = QFont()
     font.setFamilies(families)
-    font.setPointSize(size)
+    # macOS treats 1pt as 1px (72 dpi) while Windows uses 96 dpi, so the same point
+    # size renders ~25% smaller on a Mac. Scale it up so the layout matches Windows.
+    font.setPointSizeF(size * 96 / 72 if sys.platform == "darwin" else size)
     return font
+
+
+# ------------------------------------------------- macOS full-screen overlay --
+# Set to False if the cat ever misbehaves on a Mac; everything else keeps working.
+MAC_FULLSCREEN_OVERLAY = True
+_mac_policy_set = False
+
+
+def make_mac_overlay(widget):
+    """On macOS a plain always-on-top window is hidden behind full-screen apps, and
+    opening a new window while one is full screen can bounce you to another Space.
+    This marks the window as able to appear on every Space (including full-screen
+    ones) at a high window level. Does nothing on Windows / Linux."""
+    global _mac_policy_set
+    if sys.platform != "darwin" or not MAC_FULLSCREEN_OVERLAY:
+        return
+    try:
+        import ctypes
+        import ctypes.util
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+
+        def send(obj, name, *args, argtypes=(), restype=ctypes.c_void_p):
+            fn = ctypes.cast(objc.objc_msgSend, ctypes.CFUNCTYPE(
+                restype, ctypes.c_void_p, ctypes.c_void_p, *argtypes))
+            return fn(obj, objc.sel_registerName(name), *args)
+
+        # keep the app out of the Dock / app switcher so it never steals the Space
+        if not _mac_policy_set:
+            ns_app = send(objc.objc_getClass(b"NSApplication"), b"sharedApplication")
+            send(ns_app, b"setActivationPolicy:", 1, argtypes=(ctypes.c_long,),
+                 restype=ctypes.c_bool)
+            _mac_policy_set = True
+
+        ns_view = ctypes.c_void_p(int(widget.winId()))
+        ns_window = send(ns_view, b"window")
+        if not ns_window:
+            return
+        CAN_JOIN_ALL_SPACES = 1 << 0
+        FULL_SCREEN_AUXILIARY = 1 << 8
+        send(ns_window, b"setCollectionBehavior:",
+             CAN_JOIN_ALL_SPACES | FULL_SCREEN_AUXILIARY,
+             argtypes=(ctypes.c_ulong,), restype=None)
+        send(ns_window, b"setLevel:", 25, argtypes=(ctypes.c_long,), restype=None)  # status level
+        send(ns_window, b"setHidesOnDeactivate:", False,
+             argtypes=(ctypes.c_bool,), restype=None)
+    except Exception as err:
+        print(f"[Cinder] Couldn't set up the full-screen overlay: {err}")
+
+
+class MacOverlayFilter(QObject):
+    """Applies make_mac_overlay to every always-on-top window each time it is shown
+    (Qt rebuilds the native window whenever the window flags change)."""
+    def eventFilter(self, obj, event):
+        if (event.type() == QEvent.Type.Show and isinstance(obj, QWidget)
+                and obj.isWindow()
+                and obj.windowFlags() & Qt.WindowType.WindowStaysOnTopHint):
+            make_mac_overlay(obj)
+        return False
 
 
 # ------------------------------------------------------------------ sounds --
@@ -1144,14 +1208,14 @@ class TimerWidget(QObject):
         self.count = 0
 
         self.time_text = QGraphicsTextItem()
-        self.time_text.setPos(20, 1 + CLOCK_Y_OFFSET)
+        self.time_text.setPos(20, CLOCK_Y_OFFSET - 1)
         self.time_text.setFont(make_font(["Cooper Black", "Georgia", "serif"], 45))
         self.time_text.setDefaultTextColor(TEXT_COLOR)
         self.graphic.addItem(self.time_text)
         self.update_display()
 
         self.phase_text = QGraphicsTextItem("Work Time!")
-        self.phase_text.setPos(140, 60 + CLOCK_Y_OFFSET)
+        self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
         self.phase_text.setFont(make_font(["Pluma", "Georgia", "serif"], 10))
         self.phase_text.setDefaultTextColor(TEXT_COLOR)
         self.graphic.addItem(self.phase_text)
@@ -1198,6 +1262,7 @@ class TimerWidget(QObject):
         minutes = (total % 3600) // 60
         seconds = total % 60
         self.time_text.setPlainText(f"{hours:02d} : {minutes:02d} : {seconds:02d}")
+        self.time_text.setPos(center_x(self.time_text), CLOCK_Y_OFFSET - 1)
 
     # begins a new countdown phase
     def begin_phase(self, duration):
@@ -1221,6 +1286,7 @@ class TimerWidget(QObject):
         if self.phase == "Work":
             self.phase = "Break"
             self.phase_text.setPlainText("Break Time!")
+            self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
             self.begin_phase(BREAK_SECONDS)
             self.notify("switch")
         else:  # Break just ended
@@ -1230,6 +1296,7 @@ class TimerWidget(QObject):
             else:
                 self.phase = "Work"
                 self.phase_text.setPlainText("Work Time!")
+                self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
                 self.begin_phase(WORK_SECONDS)
                 self.notify("switch")
 
@@ -1300,6 +1367,7 @@ class TimerWidget(QObject):
         self.phase = "Work"
         self.count = 0
         self.phase_text.setPlainText("Work Time!")
+        self.phase_text.setPos(center_x(self.phase_text), 60 + CLOCK_Y_OFFSET)
         self.seconds_left = self.session_seconds
         self.update_display()
         self.initial.reset_visual()
@@ -1924,12 +1992,6 @@ class StopwatchWidget(QObject):
 
         self.align_buttons()
 
-        # restart button, right below the play/pause button
-        self.restart_button = ActionText("Restart", self.restart)
-        self.restart_button.setFont(make_font(["Lucida Fax", "Georgia", "serif"], 9))
-        self.graphic.addItem(self.restart_button)
-        place_below(self.restart_button, self.initial)
-
         self.update_display()
 
         # what the minimized pill shows (also keeps this object alive while minimized)
@@ -1966,6 +2028,7 @@ class StopwatchWidget(QObject):
         text = f"{hours:02d} : {minutes:02d} : {seconds:02d}"
         if self.time_text.toPlainText() != text:
             self.time_text.setPlainText(text)
+        self.time_text.setPos(center_x(self.time_text), 1 + CLOCK_Y_OFFSET)
 
     # the StartButton calls these two
     def start_timer(self):
@@ -1984,11 +2047,6 @@ class StopwatchWidget(QObject):
         self.elapsed = 0.0
         self.initial.reset_visual()
         self.update_display()
-
-    # reset to zero and start running again straight away
-    def restart(self):
-        self.reset()                  # stop, zero, play icon
-        self.initial.set_running()    # and go again
 
 
 # ------------------------------------------------------------------- to-do --
@@ -2771,6 +2829,9 @@ class WaterSettingsWidget(QObject):
 # creating a window for the widget
 def main():
     app = QApplication(sys.argv)
+    if sys.platform == "darwin":
+        app.overlay_filter = MacOverlayFilter(app)   # keep a reference alive
+        app.installEventFilter(app.overlay_filter)
     window = DesktopBuddy()
     app.aboutToQuit.connect(window.cat.stop_listeners)
     sys.exit(app.exec())
