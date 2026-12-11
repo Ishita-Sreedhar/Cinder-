@@ -94,6 +94,9 @@ SLEEP_AFTER_SECONDS = 600  # idle time before the cat falls asleep
 # timer and stopwatch windows (bigger = lower, 0 = the old position)
 CLOCK_Y_OFFSET = 40
 
+# moves ONLY the big digits up (pixels); the label and buttons under them stay put
+CLOCK_DIGITS_UP = 4
+
 # pynput's keyboard listener can hard-crash Python on recent macOS ("Python quit
 # unexpectedly"), so it is off there. The cat still wakes from mouse movement,
 # clicks and scrolling. Set to True to try it anyway.
@@ -1217,7 +1220,7 @@ class TimerWidget(QObject):
         # everything below is placed from the clock's real font size and centred on the
         # window, so it lines up no matter which font / OS it runs on
         self.time_text = ClockText(make_font(CLOCK_FONTS, 45), TEXT_COLOR)
-        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET)
+        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET - CLOCK_DIGITS_UP)
         self.graphic.addItem(self.time_text)
         self.update_display()
 
@@ -1225,7 +1228,7 @@ class TimerWidget(QObject):
         self.phase_text.setFont(make_font(["Pluma", "Georgia", "serif"], 10))
         self.phase_text.setDefaultTextColor(TEXT_COLOR)
         self.graphic.addItem(self.phase_text)
-        self.label_y = self.time_text.y() + self.time_text.ascent - 1    # just under the digits
+        self.label_y = self.time_text.y() + CLOCK_DIGITS_UP + self.time_text.ascent - 1    # just under the digits
         self.set_phase_text("Work Time!")
 
         self.timer = QTimer()
@@ -1984,13 +1987,13 @@ class StopwatchWidget(QObject):
 
         # centred, fixed-width digits; the label and buttons are placed from the clock's size
         self.time_text = ClockText(make_font(CLOCK_FONTS, 45), TEXT_COLOR)
-        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET)
+        self.time_text.setPos(0, 5 + CLOCK_Y_OFFSET - CLOCK_DIGITS_UP)
         self.graphic.addItem(self.time_text)
 
         self.label = QGraphicsTextItem("Stopwatch")
         self.label.setFont(make_font(["Pluma", "Georgia", "serif"], 10))
         self.label.setDefaultTextColor(TEXT_COLOR)
-        self.label_y = self.time_text.y() + self.time_text.ascent - 1    # just under the digits
+        self.label_y = self.time_text.y() + CLOCK_DIGITS_UP + self.time_text.ascent - 1    # just under the digits
         self.label.setPos(center_x(self.label), self.label_y)
         self.graphic.addItem(self.label)
 
