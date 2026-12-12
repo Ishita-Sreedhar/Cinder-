@@ -9,11 +9,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500;6..96,600;6..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <style>
-/* Palette: Sage Green #98A086 · Dusty Rose #A76D5E · Golden Tan #C4A071 · Warm Beige #DFCCB1 · Terracotta Brown #846044 */
-:root{--bg:#F5EDDD;--paper:#FCF7EC;--ink:#241810;--soft:#4A382A;--line:rgba(36,24,16,.22);--accent:#7A573C;--link:#5E3E27;--sky:#A9B096;--sun:#DDBF8E;--btn:#846044;--btntx:#FFF8EC;--b2tx:#241810;--b2soft:#4A382A;--b2line:rgba(36,24,16,.24);--b2link:#5E3E27;--foottx:#4A382A;--footlink:#5E3E27;--shd:rgba(90,60,35,.14);--zz:#A76D5E;--rose:#9A5F51;--g1:rgba(152,160,134,.42);--g2:rgba(167,109,94,.20);--g3:rgba(196,160,113,.34);--t1:#F8F1E3;--t2:#F0E4CE;--t3:#E8D8BC;
+/* Light palette: Shell White #F8F6EF · Coral Kiss #F49B8F · Palm Mist #91C4B3 · Lagoon Light #57B7B0 · Reef Depth #0E6D76
+   Dark mode keeps the original sage / rose / tan palette. */
+:root{--bg:#F8F6EF;--paper:#FFFDF9;--ink:#0B2F34;--soft:#24494E;--line:rgba(11,47,52,.18);--accent:#0E6D76;--link:#0B5A62;--sky:#91C4B3;--sun:#F49B8F;--btn:#0E6D76;--btntx:#F8F6EF;--b2tx:#0B2F34;--b2soft:#24494E;--b2line:rgba(11,47,52,.2);--b2link:#0B5A62;--foottx:#24494E;--footlink:#0B5A62;--shd:rgba(14,109,118,.14);--zz:#C9564A;--rose:#0E6D76;--g1:rgba(145,196,179,.42);--g2:rgba(244,155,143,.26);--g3:rgba(87,183,176,.26);--t1:#FBFAF5;--t2:#F8F6EF;--t3:#E9F1EC;--k1tx:#0B2F34;--k1p:#12393F;--ictx:#0B2F34;--k3tx:#F8F6EF;--k3p:#E3F0EC;--k3z:#FFC2B8;--heart:#C2294B;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#211913;--paper:#2D231C;--ink:#F4E8D4;--soft:#CDBBA2;--line:rgba(244,232,212,.18);--accent:#C4A071;--link:#D9BC8C;--sky:#4F5844;--sun:#C4A071;--btn:#C4A071;--btntx:#2B1E14;--b2tx:#F4E8D4;--b2soft:#CDBBA2;--b2line:rgba(244,232,212,.22);--b2link:#D9BC8C;--foottx:#CDBBA2;--footlink:#D9BC8C;--shd:rgba(0,0,0,.4);--zz:#E3A596;--rose:#8A5547;--g1:rgba(152,160,134,.16);--g2:rgba(167,109,94,.18);--g3:rgba(196,160,113,.11);--t1:#241B15;--t2:#1E1712;--t3:#18120E}}
-:root[data-theme="dark"]{--bg:#211913;--paper:#2D231C;--ink:#F4E8D4;--soft:#CDBBA2;--line:rgba(244,232,212,.18);--accent:#C4A071;--link:#D9BC8C;--sky:#4F5844;--sun:#C4A071;--btn:#C4A071;--btntx:#2B1E14;--b2tx:#F4E8D4;--b2soft:#CDBBA2;--b2line:rgba(244,232,212,.22);--b2link:#D9BC8C;--foottx:#CDBBA2;--footlink:#D9BC8C;--shd:rgba(0,0,0,.4);--zz:#E3A596;--rose:#8A5547;--g1:rgba(152,160,134,.16);--g2:rgba(167,109,94,.18);--g3:rgba(196,160,113,.11);--t1:#241B15;--t2:#1E1712;--t3:#18120E}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#211913;--paper:#2D231C;--ink:#F4E8D4;--soft:#CDBBA2;--line:rgba(244,232,212,.18);--accent:#C4A071;--link:#D9BC8C;--sky:#4F5844;--sun:#C4A071;--btn:#C4A071;--btntx:#2B1E14;--b2tx:#F4E8D4;--b2soft:#CDBBA2;--b2line:rgba(244,232,212,.22);--b2link:#D9BC8C;--foottx:#CDBBA2;--footlink:#D9BC8C;--shd:rgba(0,0,0,.4);--zz:#E3A596;--rose:#8A5547;--g1:rgba(152,160,134,.16);--g2:rgba(167,109,94,.18);--g3:rgba(196,160,113,.11);--t1:#241B15;--t2:#1E1712;--t3:#18120E;--k1tx:#241810;--k1p:#2F2015;--ictx:#4A3426;--k3tx:#FFF4E6;--k3p:#F6E3D3;--k3z:#FFD9C4;--heart:#F04678;}}
+:root[data-theme="dark"]{--bg:#211913;--paper:#2D231C;--ink:#F4E8D4;--soft:#CDBBA2;--line:rgba(244,232,212,.18);--accent:#C4A071;--link:#D9BC8C;--sky:#4F5844;--sun:#C4A071;--btn:#C4A071;--btntx:#2B1E14;--b2tx:#F4E8D4;--b2soft:#CDBBA2;--b2line:rgba(244,232,212,.22);--b2link:#D9BC8C;--foottx:#CDBBA2;--footlink:#D9BC8C;--shd:rgba(0,0,0,.4);--zz:#E3A596;--rose:#8A5547;--g1:rgba(152,160,134,.16);--g2:rgba(167,109,94,.18);--g3:rgba(196,160,113,.11);--t1:#241B15;--t2:#1E1712;--t3:#18120E;--k1tx:#241810;--k1p:#2F2015;--ictx:#4A3426;--k3tx:#FFF4E6;--k3p:#F6E3D3;--k3z:#FFD9C4;--heart:#F04678;}
 html{scroll-padding-top:96px;scroll-behavior:smooth}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hanken Grotesk","Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.65;overflow-x:hidden;-webkit-font-smoothing:antialiased}
@@ -187,7 +188,7 @@ body:after{content:"";position:fixed;inset:0;z-index:60;pointer-events:none;opac
 .bc.k6{flex-direction:row;align-items:center;justify-content:flex-start;gap:28px}
 .bc .bar i{animation:bf 6s linear infinite}
 @keyframes bf{from{width:0}to{width:100%}}
-.hh{position:absolute;bottom:20px;color:#F04678;font-size:22px;opacity:0;animation:hf 4s ease-out infinite;pointer-events:none}
+.hh{position:absolute;bottom:20px;color:var(--heart);font-size:22px;opacity:0;animation:hf 4s ease-out infinite;pointer-events:none}
 @keyframes hf{0%{opacity:0;transform:translateY(0) scale(.7)}20%{opacity:1}100%{opacity:0;transform:translateY(-140px) scale(1.2)}}
 .zzz{font:600 44px/1 "Bodoni Moda",Georgia,serif;color:var(--zz);animation:zb 3s ease-in-out infinite}.zzz span{font-size:.7em}
 @keyframes zb{50%{transform:translateY(-6px);opacity:.6}}
@@ -216,10 +217,10 @@ body{background:transparent}
 .band.dark{color:var(--ink)}
 .sw,.blobs{display:none}
 footer{background:none;border-top:1px solid var(--line);max-width:1080px;margin:0 auto}
-.ic{color:#4A3426}
-.bc.k1{color:#241810}.bc.k1 p{color:#2F2015}
+.ic{color:var(--ictx)}
+.bc.k1{color:var(--k1tx)}.bc.k1 p{color:var(--k1p)}
 .bc.k2 p{color:var(--ink)}
-.bc.k3{background:var(--rose);color:#FFF4E6;border-color:transparent}.bc.k3 p{color:#F6E3D3}.bc.k3 .zzz{color:#FFD9C4}
+.bc.k3{background:var(--rose);color:var(--k3tx);border-color:transparent}.bc.k3 p{color:var(--k3p)}.bc.k3 .zzz{color:var(--k3z)}
 </style>
 </head>
 <body>
@@ -231,7 +232,7 @@ footer{background:none;border-top:1px solid var(--line);max-width:1080px;margin:
 <div class="herowrap"><svg class="sw swb" viewBox="0 0 600 300" preserveAspectRatio="none" aria-hidden="true"><use href="#swoosh"/></svg>
 <div class="wrap hero">
 <div class="txt">
-<h1>Cinder keeps you company while you work.</h1>
+<h1>Cinder gives you company while you work.</h1>
 <p class="lead">A little cat for your desktop. She naps when you do, perks up when you start, and keeps a quiet eye on your timer, your to-dos and your water.</p>
 <div class="btns">
 <a class="btn" href="https://github.com/Ishita-Sreedhar/Cinder-/releases/latest/download/Cinder.exe"><strong>Download for Windows</strong><small>Cinder.exe</small></a>
@@ -300,8 +301,8 @@ footer{background:none;border-top:1px solid var(--line);max-width:1080px;margin:
 <ol class="qs">
 <li><b>Start her</b>Open Cinder and she appears on your desktop, always on top of your other windows.</li>
 <li><b>Move her</b>Click and drag her anywhere you like. She stays where you leave her.</li>
-<li><b>Open the menu</b>Right-click her to find the timer, stopwatch, to-do list and the other tools.</li>
-<li><b>Quit</b>Right-click her and choose <b style="display:inline;font-size:inherit">Exit</b> when you’re done for the day.</li>
+<li><b>Open the menu</b>Right-click her (on a Mac, hold Control and click) to find the timer, stopwatch, to-do list and the other tools.</li>
+<li><b>Quit</b>Right-click her (Control-click on a Mac) and choose <b style="display:inline;font-size:inherit">Exit</b> when you’re done for the day.</li>
 </ol>
 
 <div class="guide">
@@ -319,10 +320,13 @@ footer{background:none;border-top:1px solid var(--line);max-width:1080px;margin:
 
 <h3 class="faq-h">Good to know</h3>
 <div class="faq">
-<details><summary>Where do I find the tools?</summary><p>Right-click Cinder. Every tool opens from that menu.</p></details>
+<details><summary>Where do I find the tools?</summary><p>Right-click Cinder (Control-click on a Mac). Every tool opens from that menu.</p></details>
 <details><summary>I lost her! Where did she go?</summary><p>She always stays on top, so check the edges of your screens (and any second monitor), as you may have dragged her far away. If she’s still missing, close and reopen Cinder.</p></details>
 <details><summary>Windows says it doesn’t recognise the app.</summary><p>Choose <b>More info</b>, then <b>Run anyway</b>. Cinder isn’t code-signed yet, which is why the warning appears.</p></details>
-<details><summary>She doesn’t react to my clicks on a Mac.</summary><p>Open <b>System Settings → Privacy &amp; Security → Accessibility</b> and allow Cinder.</p></details>
+<details><summary>Windows or my browser blocked or deleted the download.</summary><p>In your browser’s download list, choose <b>Keep</b>. If Windows Security removed it, open <b>Windows Security → Virus &amp; threat protection → Protection history</b>, find Cinder.exe and choose <b>Allow on device</b> or <b>Restore</b>. If it still won’t start, right-click Cinder.exe, open <b>Properties</b>, tick <b>Unblock</b> at the bottom of the General tab if you see it, and click OK.</p></details>
+<details><summary>My Mac says Cinder can’t be opened.</summary><p>Hold <b>Control</b> and click Cinder.app, choose <b>Open</b>, then click <b>Open</b> again. You only need to do this once. If there’s no Open button, try opening Cinder once, then go to <b>System Settings → Privacy &amp; Security</b>, scroll to Security and click <b>Open Anyway</b>.</p></details>
+<details><summary>My Mac says Cinder is damaged.</summary><p>This can happen with downloaded apps that aren’t signed yet, even when the file is fine. Try the Control-click → Open steps above first. If it still appears, open Terminal, run <b>xattr -cr /Applications/Cinder.app</b> (change the path if Cinder is somewhere else), then open her again.</p></details>
+<details><summary>She doesn’t react to my clicks on a Mac.</summary><p>Open <b>System Settings → Privacy &amp; Security → Accessibility</b> and switch Cinder on (use the + button to add her if she isn’t listed), then quit and reopen her. If she’s already on but still doesn’t react, remove her with the minus button, reopen Cinder and allow access again.</p></details>
 <details><summary>Something isn’t working.</summary><p>Please <a href="https://github.com/Ishita-Sreedhar/Cinder-/issues">tell me on GitHub</a> and I’ll take a look.</p></details>
 </div>
 
@@ -333,11 +337,11 @@ footer{background:none;border-top:1px solid var(--line);max-width:1080px;margin:
 <h2>Bring her home</h2>
 <p class="intro">Download, open, and she’s on your desktop.</p>
 <div class="cols">
-<div><h3>Windows</h3>
+<div><h3>Bring her to your Windows</h3>
 <ol><li>Download Cinder.exe.</li><li>Double-click it to start Cinder.</li><li>If a blue SmartScreen box appears, choose More info, then Run anyway. Cinder isn’t code-signed yet.</li><li>Right-click her to open the menu.</li></ol>
 <a class="btn" href="https://github.com/Ishita-Sreedhar/Cinder-/releases/latest/download/Cinder.exe"><strong>Download for Windows</strong></a></div>
-<div><h3>macOS</h3>
-<ol><li>Download the zip and unzip it.</li><li>Right-click Cinder.app, choose Open, then Open again. It isn’t signed with Apple yet.</li><li>If she doesn’t wake on clicks, allow Cinder in System Settings, Privacy &amp; Security, Accessibility.</li><li>The Mac version is brand new. Found a bug? <a href="https://github.com/Ishita-Sreedhar/Cinder-/issues">Tell me on GitHub</a>.</li></ol>
+<div><h3>Bring her to your macOS</h3>
+<ol><li>Download the zip and unzip it.</li><li>Hold Control and click Cinder.app, choose Open, then Open again. It isn’t signed with Apple yet.</li><li>If she doesn’t wake on clicks, allow Cinder in System Settings, Privacy &amp; Security, Accessibility.</li><li>The Mac version is brand new. Found a bug? <a href="https://github.com/Ishita-Sreedhar/Cinder-/issues">Tell me on GitHub</a>.</li></ol>
 <a class="btn alt" href="https://github.com/Ishita-Sreedhar/Cinder-/releases/latest/download/Cinder-macOS.zip"><strong>Download for macOS</strong></a></div>
 </div>
 </div></section>
